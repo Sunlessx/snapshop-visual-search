@@ -1,0 +1,76 @@
+"""Lightweight Redis cache helper. Falls through gracefully if Redis is unavailable."""
+import hashlib
+import json
+import logging
+from typing import Any, Optional
+
+try:
+    import redis as _redis_pkg
+except ImportError:
+    _redis_pkg = None
+
+from .config import settings
+
+log = logging.getLogger(__name__)
+
+REDIS_URL = settings.redis_url
+PREFIX = settings.redis_key_prefix  # so we don't clash with other apps on the same redis
+
+_client = None
+_disabled = False
+
+
+def _get_client():
+    # connect lazily, and if redis is down just turn caching off for good
+    global _client, _disabled
+    if _disabled or _redis_pkg is None:
+        return None
+    if _client is None:
+        try:
+            _client = _redis_pkg.from_url(
+                REDIS_URL,
+                socket_connect_timeout=2,
+                socket_timeout=2,
+                decode_responses=False,
+            )
+            _client.ping()
+            log.info("Redis cache connected: %s", REDIS_URL)
+        except Exception as e:
+            log.warning("Redis cache disabled: %s", e)
+            _disabled = True
+            _client = None
+    return _client
+
+
+def _k(key: str) -> str:
+    return key if key.startswith(PREFIX) else PREFIX + key
+
+
+def cache_get(key: str) -> Optional[Any]:
+    c = _get_client()
+    if c is None:
+        return None
+    try:
+        raw = c.get(_k(key))
+        return json.loads(raw) if raw else None
+    except Exception as e:
+        log.warning("cache_get failed (%s): %s", key, e)
+        return None
+
+
+def cache_set(key: str, value: Any, ttl_sec: int) -> None:
+    c = _get_client()
+    if c is None:
+        return
+    try:
+        c.set(_k(key), json.dumps(value), ex=ttl_sec)
+    except Exception as e:
+        log.warning("cache_set failed (%s): %s", key, e)
+
+
+def hash_bytes(b: bytes) -> str:
+    return hashlib.sha256(b).hexdigest()
+
+
+def hash_str(s: str) -> str:
+    return hashlib.sha256(s.encode("utf-8")).hexdigest()
