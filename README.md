@@ -26,7 +26,7 @@ Client → POST /search (image + optional list of shops)
 
 - [x] Project scaffold, settings (`config.py`) and response models (`schemas.py`)
 - [x] CLIP embedder and Redis cache
-- [ ] FAISS index store
+- [x] FAISS index store
 - [ ] Product sources (Typesense and feeds)
 - [ ] Indexing script
 - [ ] FastAPI app

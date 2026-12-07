@@ -1,30 +1,37 @@
 import io
+from functools import lru_cache
 
 import numpy as np
 from PIL import Image
 
 from .config import settings
+from .redis_cache import cache_get_bytes, cache_set_bytes, hash_bytes
 
-# CLIP is ~600MB, so it is only loaded the first time we need it
-_model = None
-_processor = None
+EMBED_TTL = 30 * 86400  # 30 days
 
 
+# only load CLIP once (and only when we actually need it, it's ~600MB)
+@lru_cache(maxsize=1)
 def _load_model():
-    global _model, _processor
-    if _model is None:
-        import torch
-        from transformers import CLIPImageProcessor, CLIPVisionModelWithProjection
+    import torch
+    from transformers import CLIPImageProcessor, CLIPVisionModelWithProjection
 
-        _model = CLIPVisionModelWithProjection.from_pretrained(settings.clip_model_name)
-        _processor = CLIPImageProcessor.from_pretrained(settings.clip_model_name)
-        _model.eval()
-        _model.to(torch.device(settings.clip_device))
-    return _model, _processor
+    model = CLIPVisionModelWithProjection.from_pretrained(settings.clip_model_name)
+    processor = CLIPImageProcessor.from_pretrained(settings.clip_model_name)
+    model.eval()
+    model.to(torch.device(settings.clip_device))
+    return model, processor
 
 
 def embed_image_bytes(image_bytes: bytes) -> np.ndarray:
     import torch
+
+    # same picture -> same vector, no point running the model twice
+    h = hash_bytes(image_bytes)
+    cache_key = f"img:embed:{h}"
+    cached = cache_get_bytes(cache_key)
+    if cached:
+        return np.frombuffer(cached, dtype=np.float32).copy()
 
     model, processor = _load_model()
     image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
@@ -35,7 +42,9 @@ def embed_image_bytes(image_bytes: bytes) -> np.ndarray:
         features = outputs.image_embeds  # shape: (1, 512)
         # normalize so inner product in faiss gives cosine similarity
         features = features / features.norm(dim=-1, keepdim=True)
-    return features[0].cpu().numpy().astype(np.float32)
+    vec = features[0].cpu().numpy().astype(np.float32)
+    cache_set_bytes(cache_key, vec.tobytes(), EMBED_TTL)
+    return vec
 
 
 def embed_image_url(url: str) -> np.ndarray:

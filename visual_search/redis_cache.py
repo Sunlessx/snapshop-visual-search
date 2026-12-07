@@ -68,6 +68,26 @@ def cache_set(key: str, value: Any, ttl_sec: int) -> None:
         log.warning("cache_set failed (%s): %s", key, e)
 
 
+def cache_get_bytes(key: str) -> Optional[bytes]:
+    c = _get_client()
+    if c is None:
+        return None
+    try:
+        return c.get(_k(key))
+    except Exception:
+        return None
+
+
+def cache_set_bytes(key: str, value: bytes, ttl_sec: int) -> None:
+    c = _get_client()
+    if c is None:
+        return
+    try:
+        c.set(_k(key), value, ex=ttl_sec)
+    except Exception:
+        pass
+
+
 def hash_bytes(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
