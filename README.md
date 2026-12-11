@@ -28,7 +28,7 @@ Client → POST /search (image + optional list of shops)
 - [x] CLIP embedder and Redis cache
 - [x] FAISS index store
 - [x] Product sources (Typesense and feeds)
-- [ ] Indexing script
+- [x] Indexing script
 - [ ] FastAPI app
 - [ ] Test-data script
 - [ ] Live web search

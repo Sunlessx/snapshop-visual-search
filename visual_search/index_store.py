@@ -23,9 +23,15 @@ class IndexStore:
 
     def save(self) -> None:
         self.index_path.parent.mkdir(parents=True, exist_ok=True)
-        faiss.write_index(self.index, str(self.index_path))
-        with open(self.metadata_path, "wb") as f:
+        # write to .tmp first then swap, so a crash halfway doesn't leave a broken index
+        tmp_index = self.index_path.with_suffix(".index.tmp")
+        tmp_meta = self.metadata_path.with_suffix(".pkl.tmp")
+        faiss.write_index(self.index, str(tmp_index))
+        with open(tmp_meta, "wb") as f:
             pickle.dump(self.metadata, f)
+        # replace() instead of rename(): rename fails on windows if the file already exists
+        tmp_index.replace(self.index_path)
+        tmp_meta.replace(self.metadata_path)
 
     def build(self, embeddings: np.ndarray, metadata: list[dict]) -> None:
         dim = embeddings.shape[1]
