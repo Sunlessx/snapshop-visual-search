@@ -88,6 +88,29 @@ def cache_set_bytes(key: str, value: bytes, ttl_sec: int) -> None:
         pass
 
 
+def cache_del(pattern: str) -> int:
+    # SCAN instead of KEYS so we don't block redis on big keyspaces
+    c = _get_client()
+    if c is None:
+        return 0
+    full = _k(pattern)
+    try:
+        if "*" not in full:
+            return c.delete(full)
+        deleted = 0
+        cursor = 0
+        while True:
+            cursor, keys = c.scan(cursor=cursor, match=full, count=200)
+            if keys:
+                deleted += c.delete(*keys)
+            if cursor == 0:
+                break
+        return deleted
+    except Exception as e:
+        log.warning("cache_del failed (%s): %s", pattern, e)
+        return 0
+
+
 def hash_bytes(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 

@@ -29,7 +29,7 @@ Client → POST /search (image + optional list of shops)
 - [x] FAISS index store
 - [x] Product sources (Typesense and feeds)
 - [x] Indexing script
-- [ ] FastAPI app
+- [x] FastAPI app
 - [ ] Test-data script
 - [ ] Live web search
 - [ ] Docker and full documentation

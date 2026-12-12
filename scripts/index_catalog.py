@@ -89,6 +89,13 @@ def run(limit: int = 0, dry_run: bool = False, only: list[str] | None = None) ->
     else:
         store.save()
         log.info(f"Saved index to {settings.index_path} and metadata to {settings.metadata_path} (errors={errors})")
+        # old cached results point to the old index, clear them
+        try:
+            from visual_search.redis_cache import cache_del
+            deleted = cache_del("img:search:*")
+            log.info(f"Invalidated {deleted} cached search results")
+        except Exception as e:
+            log.warning(f"Cache invalidation skipped: {e}")
 
 
 if __name__ == "__main__":
