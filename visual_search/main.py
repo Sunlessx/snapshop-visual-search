@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.staticfiles import StaticFiles
 
 from .config import settings
 from .embedder import embed_image_bytes
@@ -22,6 +24,11 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="SnapShop", version="1.1.0", lifespan=lifespan)
+
+# images downloaded by scripts/make_test_feed.py, so results can be opened in the browser
+IMAGES_DIR = Path("data/images")
+if IMAGES_DIR.is_dir():
+    app.mount("/images", StaticFiles(directory=IMAGES_DIR), name="images")
 
 ALLOWED_MIME = {"image/jpeg", "image/png", "image/webp"}
 

@@ -50,6 +50,11 @@ def embed_image_bytes(image_bytes: bytes) -> np.ndarray:
 def embed_image_url(url: str) -> np.ndarray:
     import httpx
 
+    # feeds can also point to images on disk (e.g. data/images/123.jpg)
+    if not url.startswith(("http://", "https://")):
+        with open(url, "rb") as f:
+            return embed_image_bytes(f.read())
+
     # some CDNs block the default httpx user agent
     response = httpx.get(url, timeout=15.0, follow_redirects=True,
                          headers={"User-Agent": "Mozilla/5.0 (visual-search indexer)"})

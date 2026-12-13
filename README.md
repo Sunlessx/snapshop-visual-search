@@ -30,6 +30,6 @@ Client → POST /search (image + optional list of shops)
 - [x] Product sources (Typesense and feeds)
 - [x] Indexing script
 - [x] FastAPI app
-- [ ] Test-data script
+- [x] Test-data script
 - [ ] Live web search
 - [ ] Docker and full documentation
