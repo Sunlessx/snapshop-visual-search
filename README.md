@@ -31,5 +31,5 @@ Client → POST /search (image + optional list of shops)
 - [x] Indexing script
 - [x] FastAPI app
 - [x] Test-data script
-- [ ] Live web search
+- [x] Live web search
 - [ ] Docker and full documentation

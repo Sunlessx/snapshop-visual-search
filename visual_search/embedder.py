@@ -23,6 +23,31 @@ def _load_model():
     return model, processor
 
 
+@lru_cache(maxsize=1)
+def _load_text_model():
+    # the text half of CLIP, only used by the web search to describe photos in words
+    import torch
+    from transformers import CLIPTextModelWithProjection, CLIPTokenizer
+
+    model = CLIPTextModelWithProjection.from_pretrained(settings.clip_model_name)
+    tokenizer = CLIPTokenizer.from_pretrained(settings.clip_model_name)
+    model.eval()
+    model.to(torch.device(settings.clip_device))
+    return model, tokenizer
+
+
+def embed_texts(texts: list[str]) -> np.ndarray:
+    import torch
+
+    model, tokenizer = _load_text_model()
+    inputs = tokenizer(texts, padding=True, return_tensors="pt").to(model.device)
+    with torch.no_grad():
+        features = model(**inputs).text_embeds  # shape: (len(texts), 512)
+        # same normalization as images, so text and image vectors can be compared directly
+        features = features / features.norm(dim=-1, keepdim=True)
+    return features.cpu().numpy().astype(np.float32)
+
+
 def embed_image_bytes(image_bytes: bytes) -> np.ndarray:
     import torch
 

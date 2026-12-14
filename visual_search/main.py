@@ -3,12 +3,14 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from .config import settings
 from .embedder import embed_image_bytes
 from .index_store import IndexStore
 from .redis_cache import cache_get, cache_set, hash_bytes
 from .schemas import ProductMatch, SearchResponse
+from .web_search import search_web
 
 SEARCH_TTL = 3600  # 1h, the indexer clears these anyway after a rebuild
 
@@ -49,6 +51,8 @@ async def search(
     image: UploadFile = File(...),
     top_k: int = Form(10),
     sources: str | None = Form(None),  # e.g. "shein,temu", empty = search everything
+    web: bool = Form(False),  # also search google shopping (costs serpapi credits)
+    web_shops: str = Form("shein"),  # 1 credit per shop, empty = any shop for 1 credit
 ):
     data = await image.read()
 
@@ -74,8 +78,26 @@ async def search(
         hits = store.search(embedding, top_k=k, sources=wanted)
         cache_set(search_key, hits, SEARCH_TTL)
 
-    results = [_to_match(h) for h in hits]
-    return SearchResponse(results=results, count=len(results))
+    all_hits = list(hits)
+    web_query = web_error = None
+
+    if web:
+        shops = [s.strip() for s in web_shops.split(",") if s.strip()]
+        try:
+            # blocking work (CLIP + http calls), keep it off the event loop
+            web_query, web_hits = await run_in_threadpool(
+                lambda: search_web(embed_image_bytes(data), shops, k)
+            )
+            all_hits += web_hits
+        except Exception as e:
+            # web search is a bonus, the local results still go back
+            web_error = str(e)
+
+    # one list for everything: both scores are CLIP similarity to the same photo,
+    # so local and web items can be compared directly. no score = last
+    all_hits.sort(key=lambda h: h.get("score") if h.get("score") is not None else -1, reverse=True)
+    results = [_to_match(h) for h in all_hits[:k]]
+    return SearchResponse(results=results, count=len(results), web_query=web_query, web_error=web_error)
 
 
 def _to_match(h: dict) -> ProductMatch:
