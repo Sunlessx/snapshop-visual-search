@@ -33,6 +33,22 @@ if IMAGES_DIR.is_dir():
     app.mount("/images", StaticFiles(directory=IMAGES_DIR), name="images")
 
 ALLOWED_MIME = {"image/jpeg", "image/png", "image/webp"}
+# first bytes of each format, so we don't trust the file extension
+IMAGE_SIGNATURES = {
+    b"\xff\xd8\xff": "image/jpeg",
+    b"\x89PNG": "image/png",
+    b"RIFF": "image/webp",
+}
+
+
+def detect_image_type(data: bytes) -> str | None:
+    for sig, mime in IMAGE_SIGNATURES.items():
+        if data[:len(sig)] == sig:
+            # RIFF is also used by wav/avi, webp has "WEBP" at byte 8
+            if mime == "image/webp" and data[8:12] != b"WEBP":
+                continue
+            return mime
+    return None
 
 
 @app.get("/health")
@@ -59,7 +75,8 @@ async def search(
     if len(data) > settings.max_upload_bytes:
         raise HTTPException(status_code=413, detail="Image too large (max 10 MB)")
 
-    if image.content_type not in ALLOWED_MIME:
+    mime = detect_image_type(data) or image.content_type
+    if mime not in ALLOWED_MIME:
         raise HTTPException(status_code=400, detail="Only JPEG, PNG, WebP accepted")
 
     if not store.is_loaded:
@@ -67,6 +84,15 @@ async def search(
 
     k = max(1, min(top_k, settings.search_top_k))
     wanted = {s.strip() for s in sources.split(",") if s.strip()} if sources else None
+    if wanted:
+        # better a clear error than an empty list when there's a typo in the shop name
+        unknown = wanted - store.source_counts().keys()
+        if unknown:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unknown source(s): {', '.join(sorted(unknown))}. "
+                       f"Available: {', '.join(sorted(store.source_counts()))}. Leave empty to search all.",
+            )
 
     # same image + same k + same shops -> same answer, so cache on all three
     embed_h = hash_bytes(data)
